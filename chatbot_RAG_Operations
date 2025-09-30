@@ -1,0 +1,72 @@
+#1) Install Libraries
+pip install langchain langchain-community langchain-groq chromadb pypdf sentence-transformers
+
+
+#2) Using Groq API key
+import os
+os.environ["GROQ_API_KEY"] = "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"
+
+
+#3) Run ChatGroq LLM
+from langchain_groq import ChatGroq
+llm = ChatGroq(model="llama-3.1-8b-instant")
+print(llm.invoke("Hello! How are you?"))
+
+
+#4) Showing PDF data in output
+from langchain_community.document_loaders import PyPDFLoader
+
+loader = PyPDFLoader("data/file-sample_150kB.pdf")
+docs = loader.load()
+print(docs[0].page_content[:500])
+
+
+#5) Divide long text into chunks
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
+chunks = splitter.split_documents(docs)
+print("Total chunks:", len(chunks))
+print(chunks[0].page_content)
+
+
+#6) Use HuggingFace Embeddings
+from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_community.vectorstores import Chroma
+
+embedding = HuggingFaceEmbeddings()
+vectordb = Chroma.from_documents(chunks, embedding, persist_directory="vectorstore")
+retriever = vectordb.as_retriever()
+
+
+#7) Using RetrievalQA 
+from langchain.chains import RetrievalQA
+
+qa_chain = RetrievalQA.from_chain_type(
+    llm=llm,
+    retriever=retriever,
+    return_source_documents=True,
+)
+
+query = "What kind of text is written in the introduction section of the document?"
+query = "What is the main idea of the sentences that begin with 'Maecenas'?"
+query = "How is the table structured inside the document?"
+result = qa_chain({"query": query})
+print("Answer: ", result["result"])
+
+
+#8) Using Multiple PDF to make one chatbot
+from langchain_community.document_loaders import DirectoryLoader
+
+loader = DirectoryLoader("data/", glob="*.pdf", loader_cls=PyPDFLoader)
+documents = loader.load()
+
+
+#9) Make simple chat loop
+print("Chatbot ready! Type 'exit' to quite.")
+while True:
+    query = input("User: ")
+    if query.lower() == "exit":
+        break
+    result = qa_chain.invoke({"query": query})
+    print("Answer: ", result["result"])
